@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Interactieve roadmap voor de bouw van de Pokemon Deal Scanner." />
+    <title>Pokemon Deal Scanner - Bouwroute</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <nav class="topbar" aria-label="Hoofdnavigatie">
+        <a class="brand" href="#top" aria-label="Naar boven">
+          <span class="brand-mark" aria-hidden="true"><i></i></span>
+          <span>Deal Scanner <small>bouwroute</small></span>
+        </a>
+        <a class="source-link" href="../Docs/PlanVanAanpak.txt">Bronplan bekijken</a>
+      </nav>
+
+      <div class="hero-grid" id="top">
+        <div class="hero-copy">
+          <p class="eyebrow">Van masterplan naar werkende scanner</p>
+          <h1>We bouwen hem stap voor stap.</h1>
+          <p class="intro">Iedere stap heeft een afgebakende opdracht, controlepunten en een harde goedkeuringspoort. Er wordt nooit automatisch aan de volgende stap begonnen.</p>
+          <div class="hero-actions">
+            <a class="primary-button" href="#roadmap">Bekijk de stappen</a>
+            <button class="secondary-button" id="reset-progress" type="button">Herstel standaardstatus</button>
+          </div>
+        </div>
+
+        <aside class="status-card" aria-label="Projectvoortgang">
+          <div class="status-card-top">
+            <span>Totale voortgang</span>
+            <strong id="progress-percent">8%</strong>
+          </div>
+          <div class="progress-track" aria-hidden="true"><span id="progress-bar" style="width: 8%"></span></div>
+          <div class="status-numbers">
+            <div><strong id="done-count">2</strong><span>afgerond</span></div>
+            <div><strong id="active-count">1</strong><span>ter goedkeuring</span></div>
+            <div><strong id="planned-count">21</strong><span>gepland</span></div>
+          </div>
+          <div class="current-gate">
+            <span class="pulse" aria-hidden="true"></span>
+            <div><small>Volgende besluit</small><strong id="current-gate-text">Stap 2 goedkeuren</strong></div>
+          </div>
+        </aside>
+      </div>
+    </header>
+
+    <main>
+      <section class="rules-section" aria-labelledby="werkwijze-title">
+        <div>
+          <p class="section-label">Werkafspraak</p>
+          <h2 id="werkwijze-title">Een gecontroleerde bouwcyclus</h2>
+        </div>
+        <div class="rules-grid">
+          <article><span>01</span><h3>Opdracht</h3><p>We voeren uitsluitend de zichtbare prompt van de actieve stap uit.</p></article>
+          <article><span>02</span><h3>Bewijs</h3><p>We testen de afgesproken resultaten en melden bestanden en aandachtspunten.</p></article>
+          <article><span>03</span><h3>Goedkeuring</h3><p>Jij beoordeelt het resultaat. Pas na jouw akkoord wordt de volgende stap actief.</p></article>
+        </div>
+      </section>
+
+      <section class="roadmap-section" id="roadmap" aria-labelledby="roadmap-title">
+        <div class="roadmap-heading">
+          <div><p class="section-label">24 controlepunten</p><h2 id="roadmap-title">De volledige bouwroute</h2></div>
+          <div class="filters" role="group" aria-label="Filter stappen">
+            <button class="filter active" data-filter="all" type="button">Alles</button>
+            <button class="filter" data-filter="approval" type="button">Actief</button>
+            <button class="filter" data-filter="done" type="button">Klaar</button>
+            <button class="filter" data-filter="planned" type="button">Gepland</button>
+          </div>
+        </div>
+        <div id="roadmap-list" class="roadmap-list"></div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Pokemon Deal Scanner <span>•</span> lokale, modulaire architectuur <span>•</span> jij houdt de regie</p>
+    </footer>
+    <script src="app.js"></script>
+  </body>
+</html>

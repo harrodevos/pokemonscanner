@@ -1,0 +1,723 @@
+# Masterprompt — Pokémon Deal Scanner
+
+Ik wil een lokale applicatie bouwen die automatisch online aangeboden Pokémonkaarten scant en potentiële koopjes identificeert.
+
+Het systeem moet advertenties vinden waarbij de totale vraagprijs een instelbaar percentage onder de geschatte marktwaarde van de kaart ligt. Daarnaast moet het systeem, indien de marketplace die informatie beschikbaar stelt, rekening houden met de betrouwbaarheid van de verkoper.
+
+## Doel
+
+Bouw een modulair systeem waarmee ik:
+
+* Pokémonkaart-advertenties van marketplaces kan ophalen.
+* Kan bepalen welke exacte Pokémonkaart in een advertentie wordt aangeboden.
+* De geschatte marktwaarde van die kaart kan bepalen.
+* De totale aankoopprijs kan berekenen, inclusief verzendkosten.
+* Kan berekenen hoeveel procent de advertentie onder de marktwaarde ligt.
+* De betrouwbaarheid van de verkoper kan beoordelen.
+* Een gecombineerde Deal Score kan berekenen.
+* Interessante advertenties in een webdashboard kan bekijken.
+* Filters en watchlists kan instellen.
+* Later eenvoudig extra marketplaces kan toevoegen.
+
+## Techstack
+
+Gebruik uitsluitend deze hoofdcomponenten:
+
+* Docker Desktop voor de lokale ontwikkelomgeving.
+* Docker Compose voor het starten van alle services.
+* n8n voor workflow-orchestratie en planning.
+* Python 3 als logic engine.
+* FastAPI als API-laag voor de Python backend.
+* PostgreSQL als database.
+* SQLAlchemy als ORM.
+* Alembic voor database migrations.
+* Pydantic voor API-modellen.
+* pytest voor tests.
+* Een moderne webfrontend, bij voorkeur React met Next.js.
+
+## Architectuurprincipes
+
+Houd verantwoordelijkheden strikt gescheiden.
+
+### n8n
+
+n8n is uitsluitend verantwoordelijk voor:
+
+* geplande scans;
+* API-calls naar marketplaces;
+* ophalen van externe data;
+* itereren over advertenties;
+* aanroepen van de Python/FastAPI backend;
+* eenvoudige workflowbeslissingen;
+* notificaties;
+* foutafhandeling op workflow-niveau.
+
+Stop geen complexe businesslogica in n8n.
+
+Gebruik geen grote Python- of JavaScript-scripts in n8n Code-nodes als die logica in de backend kan worden ondergebracht.
+
+### Python / FastAPI
+
+Alle businesslogica moet in Python zitten.
+
+Dit betreft minimaal:
+
+* normaliseren van listings;
+* herkennen van Pokémonkaarten;
+* fuzzy matching;
+* variant-herkenning;
+* graded versus raw classificatie;
+* conditie-normalisatie;
+* marktwaardeberekening;
+* prijsanalyse;
+* outlier-detectie;
+* seller scoring;
+* deal scoring;
+* confidence scoring;
+* filters;
+* duplicate detection.
+
+De Python-code moet modulair, testbaar en zoveel mogelijk onafhankelijk van specifieke marketplaces zijn.
+
+### PostgreSQL
+
+Gebruik PostgreSQL voor persistente opslag van onder andere:
+
+* kaarten;
+* listings;
+* sellers;
+* prijsobservaties;
+* deals;
+* watchlists;
+* scannerinstellingen;
+* scanruns.
+
+## Docker
+
+Maak één Docker Compose-project met minimaal deze services:
+
+1. postgres
+2. n8n
+3. backend
+4. frontend
+
+Alle services moeten via een intern Docker-netwerk met elkaar communiceren.
+
+n8n moet bijvoorbeeld de backend kunnen bereiken via:
+
+http://backend:8000
+
+Gebruik volumes voor persistente PostgreSQL- en n8n-data.
+
+Gebruik een `.env`-bestand voor configuratie en secrets.
+
+Commit nooit echte API-keys of wachtwoorden naar de repository.
+
+Maak ook een `.env.example`.
+
+## Eerste marketplace
+
+Begin met eBay als eerste marketplace, bij voorkeur via de officiële eBay API.
+
+Bouw de architectuur echter zodanig dat later andere marketplaces via adapters toegevoegd kunnen worden.
+
+Maak een universeel intern listingmodel zodat de rest van de applicatie niet afhankelijk is van eBay-specifieke JSON.
+
+Een listing moet minimaal kunnen bevatten:
+
+* marketplace;
+* external_listing_id;
+* titel;
+* beschrijving;
+* URL;
+* image URL;
+* prijs;
+* verzendkosten;
+* totale prijs;
+* valuta;
+* conditie;
+* taal;
+* graded ja/nee;
+* grading company;
+* grade;
+* seller id;
+* seller feedbackpercentage;
+* seller feedback count;
+* first seen;
+* last seen.
+
+## Kaartidentificatie
+
+Dit is een kritisch onderdeel van het systeem.
+
+Een advertentietitel kan bijvoorbeeld zijn:
+
+`Pokemon Charizard Base Set 4/102 Holo NM English`
+
+Het systeem moet proberen te bepalen dat dit bijvoorbeeld is:
+
+* naam: Charizard;
+* set: Base Set;
+* kaartnummer: 4/102;
+* taal: Engels;
+* variant: Holo;
+* conditie: Near Mint;
+* graded: nee.
+
+Gebruik in eerste instantie deterministische regels en fuzzy matching.
+
+Maak hiervoor een `CardMatcher`.
+
+De matcher moet een confidence score van 0 tot 100 teruggeven.
+
+Gebruik onder andere:
+
+* kaartnummer;
+* kaartnaam;
+* setnaam;
+* variant;
+* taal;
+* conditie;
+* gradinginformatie.
+
+Behandel advertenties met een lage match confidence niet automatisch als betrouwbare deal.
+
+## Raw en graded kaarten
+
+Raw en graded kaarten mogen nooit direct met elkaar worden vergeleken.
+
+Maak onderscheid tussen bijvoorbeeld:
+
+* raw Near Mint;
+* PSA 8;
+* PSA 9;
+* PSA 10;
+* BGS;
+* CGC.
+
+De prijsidentiteit van een kaart moet daarom minimaal rekening houden met:
+
+* card_id;
+* taal;
+* variant;
+* conditie;
+* graded;
+* grading company;
+* grade.
+
+## Marktwaarde
+
+Gebruik niet simpelweg de goedkoopste actieve listing als marktwaarde.
+
+Maak een aparte Pricing Engine.
+
+De marktwaarde moet gebaseerd kunnen worden op meerdere relevante prijsobservaties.
+
+Gebruik voor de eerste versie bijvoorbeeld de mediaan van vergelijkbare observaties.
+
+Voorbeeld:
+
+98
+104
+107
+110
+114
+118
+200
+
+De mediaan is betrouwbaarder dan het gemiddelde wanneer er uitschieters aanwezig zijn.
+
+Laat de Pricing Engine minimaal retourneren:
+
+* estimated_market_value;
+* aantal gebruikte observaties;
+* minimum;
+* maximum;
+* mediaan;
+* price_confidence.
+
+Ontwerp de code zodanig dat later ook verkochte listings, externe prijsbronnen en gewogen prijsschattingen toegevoegd kunnen worden.
+
+## Werkelijke aankoopprijs
+
+Bereken altijd:
+
+total_price = item_price + shipping
+
+Gebruik de totale prijs voor de vergelijking met de marktwaarde.
+
+Als er later andere bekende kosten bijkomen, moet de architectuur dit kunnen ondersteunen.
+
+## Discountberekening
+
+Bereken:
+
+discount_percentage =
+((market_value - total_price) / market_value) * 100
+
+Voorbeeld:
+
+marktwaarde = 100 euro
+artikelprijs = 72 euro
+verzendkosten = 8 euro
+totale aankoopprijs = 80 euro
+
+discount_percentage = 20%
+
+De gebruiker moet in de instellingen kunnen bepalen vanaf welk kortingspercentage iets als deal wordt gezien.
+
+## Seller Score
+
+Maak een Seller Scoring Engine.
+
+Bereken indien voldoende gegevens beschikbaar zijn een seller score van 0 tot 100.
+
+Gebruik bijvoorbeeld:
+
+* percentage positieve feedback;
+* aantal beoordelingen;
+* eventueel accountleeftijd;
+* eventueel seller status;
+* andere betrouwbare marketplace-indicatoren.
+
+Voorkom dat:
+
+100% positief met 3 beoordelingen
+
+automatisch hoger scoort dan:
+
+99,7% positief met 12.000 beoordelingen.
+
+Gebruik hiervoor een combinatie van rating en volume.
+
+Wanneer geen verkopersinformatie beschikbaar is, moet dit duidelijk als onbekend worden weergegeven.
+
+## Deal Score
+
+Maak naast discount percentage een gecombineerde Deal Score van 0 tot 100.
+
+Gebruik hiervoor bijvoorbeeld:
+
+* discount score;
+* card match confidence;
+* price confidence;
+* seller score.
+
+Begin bijvoorbeeld met ongeveer:
+
+* 45% korting;
+* 25% card match confidence;
+* 15% price confidence;
+* 15% seller score.
+
+Maak de gewichten configureerbaar zodat ze later eenvoudig aangepast kunnen worden.
+
+De Deal Score mag nooit de onderliggende scores verbergen. Toon altijd waarom een advertentie een bepaalde score heeft gekregen.
+
+## Onbetrouwbare advertenties
+
+Bouw filters om veelvoorkomende false positives te herkennen.
+
+Denk aan:
+
+* proxy cards;
+* custom cards;
+* digitale kaarten;
+* mystery packs;
+* lots;
+* meerdere kaarten in één advertentie;
+* sealed producten;
+* booster packs;
+* booster boxes;
+* sleeves;
+* accessoires;
+* replica's;
+* verkeerde kaartvariant;
+* extreem lage match confidence.
+
+Deze advertenties moeten indien mogelijk worden uitgesloten of een zeer lage confidence krijgen.
+
+## Duplicate detection
+
+Dezelfde advertentie zal tijdens verschillende scans opnieuw gevonden worden.
+
+Gebruik daarom minimaal:
+
+marketplace + external_listing_id
+
+als unieke combinatie.
+
+Gedrag:
+
+* nieuwe listing → volledig analyseren;
+* bestaande listing waarvan prijs veranderd is → opnieuw analyseren;
+* bestaande listing zonder relevante wijziging → overslaan;
+* verdwenen listing → status aanpassen.
+
+## Watchlists
+
+Maak ondersteuning voor watchlists.
+
+Een watchlist moet bijvoorbeeld kunnen bevatten:
+
+* kaartnaam;
+* set;
+* kaartnummer;
+* variant;
+* taal;
+* raw/graded;
+* specifieke grade;
+* minimale korting;
+* maximale koopprijs;
+* minimale seller score;
+* minimale match confidence.
+
+n8n moet actieve watchlists kunnen gebruiken om marketplace-searches te genereren.
+
+## FastAPI endpoints
+
+Ontwerp minimaal deze endpoints:
+
+GET /health
+
+POST /api/v1/listings/analyze
+
+GET /api/v1/deals
+
+GET /api/v1/deals/{id}
+
+GET /api/v1/cards
+
+GET /api/v1/watchlists
+
+POST /api/v1/watchlists
+
+PUT /api/v1/watchlists/{id}
+
+DELETE /api/v1/watchlists/{id}
+
+GET /api/v1/settings
+
+PUT /api/v1/settings
+
+Een analyze-request moet bijvoorbeeld een generieke listing accepteren.
+
+De response moet ongeveer informatie bevatten als:
+
+* matched;
+* matched card;
+* match confidence;
+* estimated market value;
+* price confidence;
+* listing total price;
+* discount percentage;
+* seller score;
+* deal score;
+* is_deal;
+* rejection reasons;
+* warnings.
+
+## n8n workflow
+
+Maak een eerste n8n-workflow volgens ongeveer:
+
+Schedule Trigger
+→ actieve watchlists ophalen
+→ marketplace searches uitvoeren
+→ listings itereren
+→ marketplace-data normaliseren
+→ FastAPI `/listings/analyze` aanroepen
+→ response controleren
+→ resultaat opslaan
+→ indien deal: notificatie voorbereiden
+
+Begin met een scaninterval van bijvoorbeeld vijf minuten, maar maak dit configureerbaar.
+
+Respecteer altijd API-rate-limits van externe diensten.
+
+Gebruik waar mogelijk officiële APIs.
+
+Gebruik scraping alleen wanneer daar later expliciet voor gekozen wordt en wanneer dit technisch en juridisch verantwoord is.
+
+## Frontend
+
+Maak een overzichtelijk dashboard.
+
+Belangrijkste pagina's:
+
+* Deals
+* Watchlists
+* Cards
+* Settings
+* Scanner status
+
+### Deals
+
+Toon per deal minimaal:
+
+* foto;
+* kaartnaam;
+* set;
+* kaartnummer;
+* marketplace;
+* conditie;
+* grading;
+* vraagprijs;
+* verzendkosten;
+* totale aankoopprijs;
+* marktwaarde;
+* korting in procenten;
+* Deal Score;
+* Match Confidence;
+* Price Confidence;
+* Seller Score;
+* verkopersfeedback;
+* link naar advertentie;
+* tijdstip waarop de advertentie gevonden is.
+
+### Deal detailpagina
+
+Laat hier duidelijk zien waarom het systeem iets als deal heeft aangemerkt.
+
+Bijvoorbeeld:
+
+Marktwaarde: €184
+Gebaseerd op: 14 prijsobservaties
+Mediaan: €184
+Price confidence: 88%
+
+Advertentie:
+Artikelprijs: €129
+Verzending: €6
+Totaal: €135
+
+Korting:
+26,6%
+
+Verkoper:
+99,8% positief
+4.821 beoordelingen
+Seller score: 96/100
+
+Matching:
+Umbreon VMAX
+Evolving Skies
+215/203
+Match confidence: 98%
+
+Deal Score:
+93/100
+
+## Scannerstatus
+
+Maak zichtbaar:
+
+* laatste succesvolle scan;
+* volgende geplande scan;
+* aantal gevonden listings;
+* aantal nieuwe listings;
+* aantal deals;
+* aantal fouten;
+* status van marketplace-API's.
+
+## Logging
+
+Voeg goede logging toe.
+
+Log minimaal:
+
+* scan gestart;
+* scan afgerond;
+* marketplace API errors;
+* FastAPI errors;
+* database errors;
+* listing rejected;
+* listing matched;
+* deal detected.
+
+Gebruik geen gevoelige credentials in logs.
+
+## Tests
+
+Schrijf pytest-tests voor minimaal:
+
+* card matching;
+* prijsberekening;
+* discount percentage;
+* seller scoring;
+* deal scoring;
+* duplicate detection;
+* graded/raw filtering;
+* false-positive filtering.
+
+Maak testfixtures voor verschillende Pokémonkaarten en advertenties.
+
+## Codekwaliteit
+
+Gebruik:
+
+* type hints;
+* duidelijke modules;
+* dependency injection waar nuttig;
+* kleine functies;
+* duidelijke interfaces;
+* enums voor vaste categorieën;
+* Decimal voor geldbedragen waar passend;
+* UTC timestamps in de database;
+* consistente error handling.
+
+Vermijd:
+
+* gigantische bestanden;
+* businesslogica in routers;
+* hardcoded API-keys;
+* hardcoded marketplace-afhankelijkheden;
+* ongeteste scoringformules;
+* duplicatie van logica.
+
+## Projectstructuur
+
+Gebruik ongeveer:
+
+pokemon-deal-scanner/
+
+docker-compose.yml
+.env.example
+README.md
+
+backend/
+
+* Dockerfile
+* requirements.txt of pyproject.toml
+* app/
+
+  * main.py
+  * api/
+  * models/
+  * schemas/
+  * services/
+  * marketplaces/
+  * db/
+  * core/
+* tests/
+* alembic/
+
+frontend/
+
+* Dockerfile
+* src/
+
+n8n/
+
+* workflows/
+
+## Implementatiestrategie
+
+Bouw het project gefaseerd.
+
+Voer niet onmiddellijk alle functionaliteit uit.
+
+Werk in deze volgorde:
+
+### Fase 1 — Fundament
+
+Maak:
+
+* repositorystructuur;
+* Docker Compose;
+* PostgreSQL;
+* n8n;
+* FastAPI;
+* frontend;
+* health checks;
+* `.env.example`;
+* README.
+
+Zorg eerst dat:
+
+`docker compose up -d`
+
+de volledige lokale omgeving succesvol start.
+
+### Fase 2 — Database
+
+Implementeer:
+
+* databaseconnectie;
+* SQLAlchemy models;
+* Alembic;
+* eerste migrations.
+
+Maak minimaal modellen voor:
+
+* Card;
+* Listing;
+* Seller;
+* PriceObservation;
+* Deal;
+* Watchlist;
+* ScanRun.
+
+### Fase 3 — Businesslogica
+
+Implementeer met tests:
+
+* CardMatcher;
+* PricingEngine;
+* SellerScorer;
+* DealScorer;
+* ListingFilter.
+
+### Fase 4 — API
+
+Bouw de FastAPI endpoints.
+
+### Fase 5 — Marketplace
+
+Voeg de eerste eBay-adapter toe.
+
+### Fase 6 — n8n
+
+Maak en exporteer de eerste werkende scanworkflow.
+
+### Fase 7 — Frontend
+
+Maak het deal-dashboard en de watchlist-interface.
+
+### Fase 8 — Verbeteringen
+
+Voeg daarna pas zaken toe zoals:
+
+* meer marketplaces;
+* uitgebreidere pricing;
+* notificaties;
+* geavanceerdere matching;
+* historische prijsontwikkeling;
+* portfoliofuncties.
+
+## Werkwijze voor deze opdracht
+
+Begin nu uitsluitend met Fase 1.
+
+Voordat je code schrijft:
+
+1. Beschrijf kort de voorgestelde architectuur.
+2. Benoem belangrijke technische keuzes.
+3. Geef de projectstructuur die je gaat aanmaken.
+
+Implementeer daarna Fase 1 volledig.
+
+Maak geen placeholders die voorkomen dat de stack daadwerkelijk kan starten.
+
+Na implementatie:
+
+1. valideer Docker Compose;
+2. controleer of alle containers starten;
+3. controleer de FastAPI health endpoint;
+4. controleer of de frontend bereikbaar is;
+5. controleer of n8n bereikbaar is;
+6. controleer of FastAPI verbinding kan maken met PostgreSQL;
+7. vermeld welke bestanden zijn aangemaakt;
+8. vermeld eventuele resterende problemen.
+
+Ga niet zelfstandig door met Fase 2 totdat Fase 1 technisch werkend is.
